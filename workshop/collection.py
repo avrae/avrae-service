@@ -594,20 +594,21 @@ class WorkshopCollectableObject(abc.ABC):
             out[ent.entity_type].append(ent.entity_id)
         return out
 
-    def to_dict(self, js=False, include_code_versions=True):
-        if include_code_versions:
+    def to_dict(self, js=False, include_code_versions=True, include_code=True):
+        if include_code and include_code_versions:
             versions = [cv.to_dict() for cv in self.versions]
         else:
             versions = []
         entitlements = [ent.to_dict() for ent in self.entitlements]
         out = {
             "name": self.name,
-            "code": self.code,
             "versions": versions,
             "docs": self.docs,
             "entitlements": entitlements,
             "collection_id": self._collection_id,
         }
+        if include_code:
+            out["code"] = self.code
         if js:
             out["_id"] = self.id
         return out
