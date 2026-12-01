@@ -44,12 +44,17 @@ def get_collectable_with_editor_check(cls, collectable_id, user):
     return collectable
 
 
+def check_can_view(coll, user):
+    """Raises 403 if the collection is private and the user can't edit it. Returns whether the user can edit it."""
+    can_edit = user is not None and (coll.is_owner(int(user.id)) or coll.is_editor(int(user.id)))
+    if coll.publish_state == PublicationState.PRIVATE and not can_edit:
+        raise Error(403, "This collection is private.")
+    return can_edit
+
+
 def get_collection_with_private_check(coll_id, user):
     coll = WorkshopCollection.from_id(coll_id)
-    if coll.publish_state == PublicationState.PRIVATE and (
-        user is None or not (coll.is_owner(int(user.id)) or coll.is_editor(int(user.id)))
-    ):
-        raise Error(403, "This collection is private.")
+    check_can_view(coll, user)
     return coll
 
 
@@ -73,18 +78,22 @@ def get_collection(user, coll_id):
 @workshop.route("collection/<coll_id>/full", methods=["GET"])
 @maybe_auth
 def get_collection_full(user, coll_id):
-    coll = get_collection_with_private_check(coll_id, user)
+    coll = WorkshopCollection.from_id(coll_id)
+    include_code = check_can_view(coll, user)
     out = coll.to_dict(js=True)
 
     def dictify(alias):
-        ad = alias.to_dict(js=True, include_code_versions=False)
+        ad = alias.to_dict(js=True, include_code_versions=False, include_code=include_code)
         ad["subcommands"] = [dictify(subcommand) for subcommand in alias.subcommands]
         return ad
 
     out.update(
         {
             "aliases": [dictify(alias) for alias in coll.aliases],
-            "snippets": [snippet.to_dict(js=True, include_code_versions=False) for snippet in coll.snippets],
+            "snippets": [
+                snippet.to_dict(js=True, include_code_versions=False, include_code=include_code)
+                for snippet in coll.snippets
+            ],
         }
     )
     return success(out, 200)
@@ -271,9 +280,11 @@ def edit_alias(user, body, alias_id):
 
 
 @workshop.route("alias/<alias_id>", methods=["GET"])
-def get_alias(alias_id):
+@maybe_auth
+def get_alias(user, alias_id):
     alias = WorkshopAlias.from_id(alias_id)
-    return success(alias.to_dict(js=True), 200)
+    include_code = check_can_view(alias.collection, user)
+    return success(alias.to_dict(js=True, include_code=include_code), 200)
 
 
 @workshop.route("alias/<alias_id>", methods=["DELETE"])
@@ -394,9 +405,11 @@ def edit_snippet(user, body, snippet_id):
 
 
 @workshop.route("snippet/<snippet_id>", methods=["GET"])
-def get_snippet(snippet_id):
+@maybe_auth
+def get_snippet(user, snippet_id):
     snippet = WorkshopSnippet.from_id(snippet_id)
-    return success(snippet.to_dict(js=True), 200)
+    include_code = check_can_view(snippet.collection, user)
+    return success(snippet.to_dict(js=True, include_code=include_code), 200)
 
 
 @workshop.route("snippet/<snippet_id>", methods=["DELETE"])
