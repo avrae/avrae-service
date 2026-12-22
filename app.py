@@ -2,6 +2,7 @@ import logging
 import sys
 
 import d20
+from ddtrace.trace import TraceFilter, tracer
 from flask import Flask, request
 from flask_cors import CORS
 from flask_pymongo import PyMongo
@@ -28,6 +29,24 @@ app.rdb = rdb = RedisIO(config.REDIS_URL)
 app.mdb = mdb = PyMongo(app, config.MONGO_URL).db
 
 CORS(app)
+
+
+# datadog init
+class RenameFlaskHandlers(TraceFilter):
+    """
+    ddtrace names each Flask view and hook span after its endpoint, giving one operation name per route.
+    Collapse them into one name to stay under Datadog's operation-name limit; the original stays in a tag.
+    """
+
+    def process_trace(self, trace):
+        for span in trace:
+            if span.get_tag("component") == "flask" and not span.name.startswith("flask."):
+                span.set_tag("flask.handler", span.name)
+                span.name = "flask.handler"
+        return trace
+
+
+tracer.configure(trace_processors=[RenameFlaskHandlers()])
 
 # logging init
 log_formatter = logging.Formatter("%(levelname)s:%(name)s: %(message)s")
