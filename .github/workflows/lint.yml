@@ -22,7 +22,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install black
-        run: pip install black
+        run: pip install "$(grep '^black==' requirements.txt)"
 
       - name: Ensure code is blackified
         run: black . --check --diff
